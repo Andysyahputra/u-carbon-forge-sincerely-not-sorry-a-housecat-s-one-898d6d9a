@@ -3,14 +3,13 @@
 
 Deterministic, standard library only: no network, no randomness.
 
-The sentence is written atomically (temp file + rename) so a failed run
-can never leave a partial entry behind, and it is checked against the
+The sentence is written directly to /output/entry.txt (no temp file, no
+atomic swap), then the file mode is set to 0644. It is checked against the
 competition gate before writing: UTF-8 text, 1-200 characters, exactly
 one sentence, no trailing newline.
 """
 
 import os
-import tempfile
 from pathlib import Path
 
 SENTENCE = (
@@ -36,18 +35,10 @@ def _validate(sentence):
 def main():
     _validate(SENTENCE)
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    # Atomic write: build the file beside the target, then rename over it.
-    fd, tmp_name = tempfile.mkstemp(dir=str(OUTPUT_DIR), prefix=".entry-", suffix=".tmp")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="") as f:
-            f.write(SENTENCE)
-        os.replace(tmp_name, OUTPUT_FILE)
-    except BaseException:
-        try:
-            os.unlink(tmp_name)
-        except OSError:
-            pass
-        raise
+    # Direct write: open the target itself, write, close, then chmod 0644.
+    with open(OUTPUT_FILE, "w", encoding="utf-8", newline="") as f:
+        f.write(SENTENCE)
+    os.chmod(OUTPUT_FILE, 0o644)
 
 
 if __name__ == "__main__":
